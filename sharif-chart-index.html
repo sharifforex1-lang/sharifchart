@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHARIF CHART</title>
+<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#e8edf7;font-family:Tahoma,Arial,sans-serif}
+header{height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid #202a3d;background:#0e1527}
+.logo{font-size:20px;font-weight:800;letter-spacing:1px}.logo b{color:#39d6a5}.sub{color:#8290a8;font-size:12px;margin-top:4px}
+main{max-width:1300px;margin:22px auto;padding:0 16px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;background:#111a2d;padding:12px;border:1px solid #202d43;border-radius:12px}
+select,button{background:#18243a;color:#e8edf7;border:1px solid #2a3a55;border-radius:8px;padding:10px 12px;font-size:13px}
+button{cursor:pointer}button.active{background:#174d46;border-color:#2b9c84;color:#7cf0cb}
+.price{margin-right:auto;font-size:20px;font-weight:bold}.change{font-size:12px;color:#8b9bb4;margin-right:8px}
+.panel{margin-top:14px;background:#10192b;border:1px solid #202d43;border-radius:12px;overflow:hidden}
+.meta{display:flex;gap:16px;padding:13px 16px;color:#8c9bb2;font-size:12px;border-bottom:1px solid #202d43}.meta strong{color:#e8edf7}
+#chart{height:520px;width:100%}.foot{padding:12px 16px;color:#74839d;font-size:11px;display:flex;justify-content:space-between}
+@media(max-width:600px){header{padding:0 14px}main{padding:0 9px;margin:12px auto}.price{width:100%;margin:4px 0}#chart{height:420px}.meta{gap:9px;flex-wrap:wrap}}
+</style></head>
+<body>
+<header><div><div class="logo"><b>SHARIF</b> CHART</div><div class="sub">MARKET ANALYSIS TERMINAL</div></div><div class="sub">نسخه آزمایشی · بازار رمزارز</div></header>
+<main>
+<div class="toolbar">
+<select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>BNBUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option></select>
+<button data-i="1m">1m</button><button data-i="5m">5m</button><button data-i="15m" class="active">15m</button><button data-i="1h">1H</button><button data-i="4h">4H</button><button data-i="1d">1D</button>
+<div class="price" id="price">در حال دریافت قیمت…</div>
+</div>
+<div class="panel">
+<div class="meta"><span>SYMBOL <strong id="symtxt">BTCUSDT</strong></span><span>SOURCE <strong>BINANCE</strong></span><span>CHART <strong>CANDLESTICK</strong></span><span id="status">در حال اتصال…</span></div>
+<div id="chart"></div>
+<div class="foot"><span>SHARIF CHART · Market data via Binance public API</span><span>Charting by TradingView Lightweight Charts</span></div>
+</div>
+</main>
+<script>
+const el=document.getElementById('chart');
+const chart=LightweightCharts.createChart(el,{
+  width:el.clientWidth,height:520,
+  layout:{background:{color:'#10192b'},textColor:'#9aa9c0',fontFamily:'Tahoma,Arial'},
+  grid:{vertLines:{color:'#1b2940'},horzLines:{color:'#1b2940'}},
+  rightPriceScale:{borderColor:'#293750'},timeScale:{borderColor:'#293750',timeVisible:true,secondsVisible:false},
+  crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
+  localization:{locale:'fa-IR'}
+});
+const candles=chart.addSeries(LightweightCharts.CandlestickSeries,{
+ upColor:'#20c997',downColor:'#f05b78',borderUpColor:'#20c997',borderDownColor:'#f05b78',
+ wickUpColor:'#20c997',wickDownColor:'#f05b78'
+});
+const volume=chart.addSeries(LightweightCharts.HistogramSeries,{
+ priceFormat:{type:'volume'},priceScaleId:'volume',
+});
+chart.priceScale('volume').applyOptions({scaleMargins:{top:0.82,bottom:0}});
+let interval='15m',symbol='BTCUSDT',timer=null;
+const statusEl=document.getElementById('status');
+function fmt(n){return Number(n).toLocaleString('en-US',{maximumFractionDigits:4})}
+async function load(){
+ statusEl.textContent='در حال دریافت…';
+ try{
+  const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=300`);
+  if(!r.ok)throw new Error('API error');
+  const raw=await r.json();
+  const data=raw.map(x=>({time:Math.floor(x[0]/1000),open:+x[1],high:+x[2],low:+x[3],close:+x[4]}));
+  const vols=raw.map(x=>({time:Math.floor(x[0]/1000),value:+x[5],color:+x[4]>=+x[1]?'#20c99755':'#f05b7855'}));
+  candles.setData(data);volume.setData(vols);chart.timeScale().fitContent();
+  const last=data[data.length-1],prev=data[data.length-2];
+  const pct=(last.close-prev.close)/prev.close*100;
+  document.getElementById('price').innerHTML=`${fmt(last.close)} <span class="change" style="color:${pct>=0?'#20c997':'#f05b78'}">${pct>=0?'+':''}${pct.toFixed(2)}%</span>`;
+  document.getElementById('symtxt').textContent=symbol;statusEl.textContent='● متصل';
+ }catch(e){statusEl.textContent='خطا در اتصال؛ دوباره تلاش کنید';}
+}
+function start(){if(timer)clearInterval(timer);load();timer=setInterval(load,15000)}
+document.getElementById('symbol').addEventListener('change',e=>{symbol=e.target.value;start()});
+document.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>{
+ interval=b.dataset.i;document.querySelectorAll('[data-i]').forEach(x=>x.classList.toggle('active',x===b));start()
+}));
+new ResizeObserver(()=>chart.applyOptions({width:el.clientWidth})).observe(el);
+start();
+</script></body></html>
